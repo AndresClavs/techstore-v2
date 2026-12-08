@@ -24,7 +24,7 @@ services:
     name: techstore-app
     runtime: node
     plan: 0.5c-512mb
-    buildCommand: cd backend && npm ci --include=dev && npm run prisma:generate
+    buildCommand: cd frontend && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev && npm run prisma:generate
     startCommand: cd backend && node src/server.js
     healthCheckPath: /api/health
     envVars:

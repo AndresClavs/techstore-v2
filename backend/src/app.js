@@ -75,13 +75,23 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 app.use("/api", router);
-const root = fileURLToPath(new URL("../../", import.meta.url));
-for (const folder of ["assets", "js"])
-  app.use("/" + folder, express.static(resolve(root, folder)));
-for (const page of ["index", "carrito", "cuenta", "gestion"])
-  app.get("/" + page + ".html", (req, res) =>
-    res.sendFile(resolve(root, page + ".html")),
-  );
-app.get("/", (req, res) => res.sendFile(resolve(root, "index.html")));
+// Frontend Angular compilado (frontend/dist). Los archivos con hash se guardan en caché.
+const web = fileURLToPath(new URL("../../frontend/dist/techstore/browser/", import.meta.url));
+app.use(
+  express.static(web, {
+    index: false,
+    setHeaders: (res, file) => {
+      if (/-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(file))
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    },
+  }),
+);
+app.use("/api", (req, res, next) => next(failure(404, "Ruta inexistente")));
+// Rutas del frontend (SPA): cualquier otra ruta GET devuelve index.html.
+app.get(/^\/(?!api\/).*/, (req, res, next) => {
+  if (/\.[a-z0-9]+$/i.test(req.path)) return next(failure(404, "Recurso inexistente"));
+  res.setHeader("Cache-Control", "no-cache");
+  res.sendFile(resolve(web, "index.html"));
+});
 app.use((req, res, next) => next(failure(404, "Ruta inexistente")));
 app.use(handleError);

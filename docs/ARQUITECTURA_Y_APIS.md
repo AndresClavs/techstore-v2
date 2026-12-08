@@ -15,21 +15,21 @@ Documento de referencia del proyecto: cómo está construido, dónde está cada 
 
 ## 1. Arquitectura general
 
-Estilo **N capas + REST**. Un solo servicio Node.js (Express) sirve las páginas y la API `/api` en el mismo dominio. Los datos viven en MySQL y se acceden mediante Prisma.
+Estilo **N capas + REST**. El frontend es una aplicación **Angular 22** (SPA) y el backend una API REST **Express + Prisma**. Un solo servicio Node.js sirve la app Angular compilada y la API `/api` en el mismo dominio. Los datos viven en MySQL y se acceden mediante Prisma.
 
 ```mermaid
 flowchart LR
     U[Navegador] -->|HTTPS| R[Render · Express]
     subgraph R[Servicio web en Render]
-      S[Páginas estáticas<br/>index, carrito, cuenta, gestión]
+      S[App Angular compilada<br/>tienda, carrito, cuenta, gestión]
       A[API REST /api]
     end
-    A -->|Prisma · SSL| DB[(MySQL 8.4<br/>techstore_pro · 32 tablas)]
+    A -->|Prisma · SSL| DB[(MySQL 8.4<br/>techstore_pro · 33 tablas)]
 ```
 
 | Capa | Tecnología | Carpeta |
 |---|---|---|
-| Presentación (frontend) | HTML, CSS y JavaScript (módulos ES) | raíz del repo, `assets/`, `js/` |
+| Presentación (frontend) | Angular 22: componentes standalone, signals, router, formularios reactivos | `frontend/src/app/` |
 | API / rutas | Express 4 | `backend/src/routes/` |
 | Middlewares | JWT, Zod, Helmet, CORS, rate limit, XSS | `backend/src/app.js`, `backend/src/middleware/` |
 | Controlador | Controlador genérico | `backend/src/controllers/` |
@@ -42,15 +42,15 @@ flowchart LR
 
 ```
 techstore-v2/
-├─ index.html · carrito.html · cuenta.html · gestion.html   Vistas
-├─ assets/styles.css · assets/img/                           Estilos e imágenes
-├─ js/                                                       Lógica del frontend
-│  ├─ api.js        Conexión con la API, sesión, avisos, confirmaciones, formularios
-│  ├─ tienda.js     Catálogo, filtros, detalle, favoritos, añadir al carrito
-│  ├─ compra.js     Carrito y compra por pasos
-│  ├─ cuenta.js     Registro, sesión y Mi cuenta
-│  ├─ gestion.js    Panel administrativo (ventas y bodega)
-│  └─ deployment.js Dirección base de la API
+├─ frontend/                                                 Aplicación Angular
+│  ├─ src/app/
+│  │  ├─ app.routes.ts   Rutas (carga diferida) y guards por rol
+│  │  ├─ core/           Servicios: api, auth (JWT), cart, notify, dialog · interceptor · guards
+│  │  ├─ shared/         Validadores, campo con mensaje de error, formulario de dirección, UI común
+│  │  ├─ layout/         Layout de la tienda y del panel de gestión (menú lateral)
+│  │  └─ pages/          store/ (catálogo, producto, carrito) · auth/ · account/ · admin/
+│  ├─ src/styles.css     Estilos globales
+│  └─ public/assets/     Imágenes y favicon
 ├─ backend/
 │  ├─ src/
 │  │  ├─ server.js       Arranque, reintentos de conexión, apagado ordenado
@@ -76,7 +76,7 @@ techstore-v2/
 
 | Parte | Archivo | Rol |
 |---|---|---|
-| **Modelo** | `backend/prisma/schema.prisma`, `backend/src/models/prisma.client.js`, `backend/src/models/base.repository.js` | Representa las 32 tablas y es la única capa que accede a MySQL |
+| **Modelo** | `backend/prisma/schema.prisma`, `backend/src/models/prisma.client.js`, `backend/src/models/base.repository.js` | Representa las 33 tablas y es la única capa que accede a MySQL |
 | **Vista** | Respuesta JSON `{ success, data, meta }` creada en `controllers/resource.controller.js` | Lo que consume el frontend |
 | **Controlador** | `backend/src/controllers/resource.controller.js` | Recibe la petición validada, llama al servicio y responde con el código HTTP |
 | Servicios | `backend/src/services/*.service.js` | Lógica de negocio (checkout, pagos, inventario, kardex…) |
@@ -88,13 +88,18 @@ flowchart LR
   C -->|JSON + código HTTP| P
 ```
 
-### Frontend
+### Frontend (Angular)
 
-| Parte | Archivo |
-|---|---|
-| **Vista** | `index.html`, `carrito.html`, `cuenta.html`, `gestion.html`, `assets/styles.css` |
-| **Modelo** (datos) | `js/api.js` → `api()` / `data()`: único punto de comunicación con la API |
-| **Controlador** | `js/tienda.js`, `js/compra.js`, `js/cuenta.js`, `js/gestion.js`: eventos y actualización de la pantalla |
+Angular organiza la interfaz en componentes; cada componente une su **vista** (plantilla HTML) con su **controlador** (clase TypeScript), y los **servicios** hacen de modelo.
+
+| Parte | Dónde | Rol |
+|---|---|---|
+| **Modelo** | `frontend/src/app/core/*.service.ts` (ApiService, AuthService, CartService) | Datos y estado: llaman a la API, guardan la sesión JWT, el carrito y los favoritos como *signals* |
+| **Vista** | Plantillas (`template`) de `pages/**` y `layout/**`, `src/styles.css` | Lo que ve el usuario |
+| **Controlador** | Clases de los componentes en `pages/**` | Responden a eventos, validan formularios y llaman a los servicios |
+| Rutas y guards | `app.routes.ts`, `core/guards.ts` | Navegación y acceso por rol (authGuard, roleGuard) |
+| Interceptor | `core/auth.interceptor.ts` | Añade `Authorization: Bearer <JWT>` a cada petición y cierra la sesión si la API responde 401 |
+| Validación | `shared/validators.ts`, `shared/field.component.ts` | Mismas reglas que la API y mensaje en rojo bajo cada campo |
 
 ---
 
@@ -105,22 +110,25 @@ flowchart LR
 | **Singleton** | `backend/src/models/prisma.client.js` | Buscar `new PrismaClient` → un único resultado |
 | **Repository** | `backend/src/models/base.repository.js` (`BaseRepository`, `repos`) | Los servicios usan `repos.tabla(tx)`; ninguno importa `prisma` |
 | **Chain of Responsibility** | `backend/src/middleware/http.js` → `endpoint()` | Cadena `authenticate → authorize → validate → controller`; cada eslabón llama a `next()` o corta con error |
-| **Factory** | `controller(service, status)`, `endpoint()`, bucle de CRUD en `routes/catalogo.routes.js` | Un solo controlador para las 86 rutas; CRUD de categorías, marcas, cupones, proveedores… generado desde una lista |
+| **Factory** | `controller(service, status)`, `endpoint()`, bucle de CRUD en `routes/catalogo.routes.js` | Un solo controlador para las 90 rutas; CRUD de categorías, marcas, cupones, proveedores… generado desde una lista |
 | **Service Layer** | `backend/src/services/` | Las rutas no contienen lógica |
 | **Unit of Work / Transacción** | `transaction()` y `lockStock()` en `base.repository.js` | Checkout, pagos, recepciones y devoluciones dentro de `transaction(async (tx) => …)` con aislamiento `Serializable` y bloqueo `FOR UPDATE` |
 | **Punto único de inventario** | `backend/src/services/inventario.service.js` (`registrarMovimiento`, `reservar`, `liberarReserva`) | Ningún otro archivo modifica `stock_actual` ni `stock_reservado` |
-| **Facade** (frontend) | `js/api.js` → `api()` | `fetch(` solo aparece en `api.js` |
-| **Decorator** (frontend) | `js/api.js` → `task(fn)` | Envuelve cada botón: estado de carga, evita doble clic, muestra errores |
+| **Facade** (Angular) | `frontend/src/app/core/api.service.ts` | Ningún componente usa `HttpClient` directamente: todo pasa por `ApiService` |
+| **Singleton** (Angular) | Servicios con `providedIn: 'root'` | Una sola instancia de AuthService, CartService, NotifyService en toda la app |
+| **Chain of Responsibility** (Angular) | `core/auth.interceptor.ts` | Cada petición HTTP pasa por el interceptor que añade el JWT |
+| **Observer** (Angular) | *signals* y `computed()` | Los componentes se actualizan solos cuando cambia el estado (carrito, sesión, favoritos) |
+| **Guard / Proxy de acceso** | `core/guards.ts` | `roleGuard` revisa los roles del JWT antes de abrir una ruta |
 
 ---
 
 ## 4. Modelo de datos
 
-Base `techstore_pro`, **32 tablas**, motor InnoDB, `utf8mb4`. Definición completa en `database/techstore_pro.sql` y `backend/prisma/schema.prisma`.
+Base `techstore_pro`, **33 tablas**, motor InnoDB, `utf8mb4`. Definición completa en `database/techstore_pro.sql` y `backend/prisma/schema.prisma`.
 
 | Módulo | Tablas |
 |---|---|
-| Seguridad y usuarios | `rol`, `usuario`, `direccion` |
+| Seguridad y usuarios | `rol`, `usuario`, **`usuario_rol`** (tabla puente N:M), `direccion` |
 | Catálogo | `categoria` (jerárquica), `marca`, `producto`, `imagen_producto`, `especificacion`, `resena`, `favorito` |
 | Inventario | `inventario`, `movimiento_inventario`, `kardex` |
 | Compras a proveedores | `proveedor`, `producto_proveedor`, `orden_compra`, `detalle_orden_compra`, `recepcion_compra`, `detalle_recepcion` |
@@ -134,7 +142,8 @@ Base `techstore_pro`, **32 tablas**, motor InnoDB, `utf8mb4`. Definición comple
 
 ```mermaid
 erDiagram
-  rol ||--o{ usuario : asigna
+  usuario ||--o{ usuario_rol : tiene
+  rol ||--o{ usuario_rol : asignado
   usuario ||--o{ direccion : tiene
   usuario ||--o{ carrito : tiene
   carrito ||--o{ item_carrito : contiene
@@ -212,10 +221,12 @@ erDiagram
 |---|---|
 | **HTTPS** | Certificado TLS de Render; `upgradeInsecureRequests` en Helmet; conexión SSL a la base |
 | **CORS** | `cors({ origin: FRONTEND_URL })` en `app.js` |
-| **Validación** | Esquemas Zod en cada archivo de rutas; tipos comunes en `utils/contract.js`; variables de entorno en `config/env.js` |
+| **Validación** | Backend: esquemas Zod en cada archivo de rutas con mensajes en español (`z.locales.es`) y validadores comunes en `utils/contract.js` (nombres solo letras, cédula/RUC, teléfono, correo, contraseña con letras y números). Frontend: las mismas reglas en `shared/validators.ts`, con el mensaje debajo de cada campo |
 | **Sanitización** | `clean()` con la librería `xss`; el frontend muestra datos con `textContent`; Prisma usa consultas parametrizadas (evita inyección SQL) |
 | **Autenticación** | Contraseñas con `bcrypt` (`services/auth.service.js`); `contrasena_hash` nunca se devuelve (`safeUser`) |
-| **JWT** | Firmado con `JWT_SECRET` (HS256), expira en 8 h; se guarda en `localStorage` y se envía en cada petición |
+| **JWT** | Firmado con `JWT_SECRET` (HS256), expira en 8 h. Payload: `sub` (id del usuario) y `roles` (lista). Angular lo guarda y el interceptor lo envía en cada petición |
+| **Roles N:M** | Tabla `usuario_rol` (PK compuesta `id_usuario, id_rol`). `authorize` permite el acceso si el usuario tiene **alguno** de los roles requeridos. Migración idempotente en `backend/src/models/migrations.js` |
+| **Hash** | `bcrypt` con 10 rondas (`hashPassword` en `services/auth.service.js`); el cambio de contraseña exige la contraseña actual |
 
 ### Roles
 
@@ -262,7 +273,7 @@ erDiagram
 
 Base: `https://techstore-app-jb38.onrender.com`. Autenticación: cabecera `Authorization: Bearer <token>` obtenida en `POST /api/auth/login`.
 
-**86 endpoints: 36 GET, 22 POST, 16 PUT, 12 DELETE.** Tabla generada a partir del router real del backend.
+**90 endpoints: 36 GET, 24 POST, 17 PUT, 13 DELETE.** Tabla generada a partir del router real del backend.
 
 | Método | Uso |
 |---|---|
@@ -273,7 +284,7 @@ Base: `https://techstore-app-jb38.onrender.com`. Autenticación: cabecera `Autho
 
 Además: `GET /api/health` (público) comprueba la conexión con la base de datos.
 
-### Autenticación y usuarios
+### Autenticación, usuarios y roles
 
 | Método | Ruta | Acceso |
 |---|---|---|
@@ -287,7 +298,11 @@ Además: `GET /api/health` (público) comprueba la conexión con la base de dato
 | `PUT` | `/api/usuarios/:id/direcciones/:dir` | Autenticado (cualquier rol) |
 | `DELETE` | `/api/usuarios/:id/direcciones/:dir` | Autenticado (cualquier rol) |
 | `GET` | `/api/admin/roles` | Administrador |
+| `POST` | `/api/admin/roles` | Administrador |
+| `PUT` | `/api/admin/roles/:id` | Administrador |
+| `DELETE` | `/api/admin/roles/:id` | Administrador |
 | `GET` | `/api/admin/usuarios` | Administrador |
+| `POST` | `/api/admin/usuarios` | Administrador |
 | `PUT` | `/api/admin/usuarios/:id` | Administrador |
 
 ### Catálogo público, favoritos y reseñas
@@ -389,7 +404,6 @@ Además: `GET /api/health` (público) comprueba la conexión con la base de dato
 | `PUT` | `/api/admin/envios/:id` | Vendedor, Administrador |
 | `GET` | `/api/admin/dashboard` | Vendedor, Bodeguero, Administrador |
 
-
 ---
 
 ## 8. Pruebas
@@ -399,7 +413,7 @@ Desde `backend/`:
 | Comando | Qué verifica |
 |---|---|
 | `npm run smoke` | Flujo completo de la API: permisos, compra a proveedor, recepción, kardex, carrito, cupón, checkout, pago, factura, envío, devolución y cancelación |
-| `npm run test:browser` | Interfaz: catálogo, detalle, sesión, panel de gestión, favoritos y carrito |
+| `npm run test:browser` | Interfaz Angular: catálogo, detalle, validaciones con mensajes, login, las 15 secciones de gestión, kardex, política de 10.000 unidades y asistente de compra |
 | `npm run demo` | Crea datos de demostración por la API real: 4 proveedores con productos vinculados, órdenes de compra en cada estado (borrador, enviada, recibida parcial y total), órdenes de venta (pendiente, pagada, enviada) y verifica la política de 10.000 unidades. Es idempotente. |
 
 Para probar contra la versión publicada: `BASE_URL=https://techstore-app-jb38.onrender.com`.
