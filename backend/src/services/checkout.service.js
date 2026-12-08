@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { repos, transaction } from "../models/base.repository.js";
 import { stock, round, decimal, reservar } from "./inventario.service.js";
-import { failure } from "../utils/contract.js";
+import { failure, hasRole } from "../utils/contract.js";
 export const temporary = () => randomUUID().replaceAll("-", "").slice(0, 28);
 export const numberDoc = (prefix, id) =>
   prefix +
@@ -102,7 +102,7 @@ export async function getOrder(tx, id, user, own = false) {
     .findUniqueOrThrow({ where: { id_pedido: id }, include: orderInclude });
   if (
     p.id_usuario !== user.id_usuario &&
-    (own || !["Administrador", "Vendedor"].includes(user.rol.nombre))
+    (own || !hasRole(user, "Administrador", "Vendedor"))
   )
     throw failure(403, "Pedido ajeno");
   return {

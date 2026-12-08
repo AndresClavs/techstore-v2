@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { repos } from "../models/base.repository.js";
-import { id, safeUser, failure } from "../utils/contract.js";
+import { id, safeUser, failure, userView } from "../utils/contract.js";
 import { controller } from "../controllers/resource.controller.js";
 export * from "../utils/contract.js";
 async function authenticate(req, res, next) {
@@ -16,9 +16,11 @@ async function authenticate(req, res, next) {
     } catch {
       throw failure(401, "Sesión inválida");
     }
-    req.user = await repos
-      .usuario()
-      .findUnique({ where: { id_usuario: id.parse(sub) }, select: safeUser });
+    req.user = userView(
+      await repos
+        .usuario()
+        .findUnique({ where: { id_usuario: id.parse(sub) }, select: safeUser }),
+    );
     if (req.user?.estado !== "activo") throw failure(401, "Usuario inactivo");
     next();
   } catch (error) {
@@ -26,7 +28,7 @@ async function authenticate(req, res, next) {
   }
 }
 const authorize = (allowed) => (req, res, next) =>
-  allowed.length && !allowed.includes(req.user.rol.nombre)
+  allowed.length && !req.user.roles.some((r) => allowed.includes(r))
     ? next(failure(403, "Permiso insuficiente"))
     : next();
 const validate = (schema) => (req, res, next) => {

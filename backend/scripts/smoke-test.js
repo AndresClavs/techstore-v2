@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomInt } from "node:crypto";
 const base = (process.env.BASE_URL || "http://localhost:3000") + "/api";
 const stamp = Date.now().toString(),
-  secret = randomBytes(16).toString("hex");
+  secret = "Qa1" + randomBytes(16).toString("hex");
 async function request(token, path, method = "GET", body, expected) {
   const res = await fetch(base + path, {
     method,
@@ -79,7 +79,7 @@ let k = await ledger();
 assert.equal(k.saldo_actual.stock_actual, 12);
 assert.equal(Number(k.movimientos.at(-1).saldo_costo_promedio), 9);
 const login = await request(null, "/auth/registro", "POST", {
-  identificacion: "P" + stamp,
+  identificacion: stamp.slice(-10),
   email: "qa-" + stamp + "@example.test",
   nombres: "Prueba",
   apellidos: "Integración",

@@ -466,10 +466,10 @@ model resena {
 }
 
 model rol {
-  id_rol      Int       @id @default(autoincrement()) @db.UnsignedInt
-  nombre      String    @unique(map: "uq_rol_nombre") @db.VarChar(50)
-  descripcion String?   @db.VarChar(255)
-  usuario     usuario[]
+  id_rol      Int           @id @default(autoincrement()) @db.UnsignedInt
+  nombre      String        @unique(map: "uq_rol_nombre") @db.VarChar(50)
+  descripcion String?       @db.VarChar(255)
+  usuario_rol usuario_rol[]
 }
 
 model transportista {
@@ -483,7 +483,6 @@ model transportista {
 
 model usuario {
   id_usuario            Int                     @id @default(autoincrement()) @db.UnsignedInt
-  id_rol                Int                     @db.UnsignedInt
   identificacion        String                  @unique(map: "uq_usuario_identificacion") @db.VarChar(20)
   nombres               String                  @db.VarChar(100)
   apellidos             String                  @db.VarChar(100)
@@ -503,9 +502,18 @@ model usuario {
   pedido                pedido[]
   recepcion_compra      recepcion_compra[]
   resena                resena[]
-  rol                   rol                     @relation(fields: [id_rol], references: [id_rol], onUpdate: Restrict, map: "fk_usuario_rol")
+  usuario_rol           usuario_rol[]
+}
 
-  @@index([id_rol], map: "fk_usuario_rol")
+model usuario_rol {
+  id_usuario       Int      @db.UnsignedInt
+  id_rol           Int      @db.UnsignedInt
+  fecha_asignacion DateTime @default(now()) @db.DateTime(0)
+  rol              rol      @relation(fields: [id_rol], references: [id_rol], onUpdate: Restrict, map: "fk_usuario_rol_rol")
+  usuario          usuario  @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade, onUpdate: Restrict, map: "fk_usuario_rol_usuario")
+
+  @@id([id_usuario, id_rol])
+  @@index([id_rol], map: "fk_usuario_rol_rol")
 }
 
 enum carrito_estado {

@@ -8,7 +8,7 @@ export class BaseRepository {
   }
 }
 const models =
-  "carrito categoria cupon detalle_orden_compra detalle_pedido detalle_recepcion devolucion direccion envio especificacion factura favorito historial_estado_pedido imagen_producto inventario item_carrito kardex marca metodo_envio metodo_pago movimiento_inventario orden_compra pago pedido producto producto_proveedor proveedor recepcion_compra resena rol transportista usuario".split(
+  "carrito categoria cupon detalle_orden_compra detalle_pedido detalle_recepcion devolucion direccion envio especificacion factura favorito historial_estado_pedido imagen_producto inventario item_carrito kardex marca metodo_envio metodo_pago movimiento_inventario orden_compra pago pedido producto producto_proveedor proveedor recepcion_compra resena rol transportista usuario usuario_rol".split(
     " ",
   );
 export const repos = Object.fromEntries(

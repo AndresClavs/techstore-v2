@@ -20,7 +20,6 @@ CREATE TABLE rol (
 
 CREATE TABLE usuario (
     id_usuario       INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    id_rol           INT UNSIGNED NOT NULL,                       -- agrupa
     identificacion   VARCHAR(20)  NOT NULL,
     nombres          VARCHAR(100) NOT NULL,
     apellidos        VARCHAR(100) NOT NULL,
@@ -33,8 +32,18 @@ CREATE TABLE usuario (
     estado           ENUM('activo','inactivo','bloqueado') NOT NULL DEFAULT 'activo',
     PRIMARY KEY (id_usuario),
     UNIQUE KEY uq_usuario_identificacion (identificacion),
-    UNIQUE KEY uq_usuario_email (email),
-    CONSTRAINT fk_usuario_rol FOREIGN KEY (id_rol) REFERENCES rol (id_rol)
+    UNIQUE KEY uq_usuario_email (email)
+) ENGINE=InnoDB;
+
+-- Relación N:M entre usuario y rol: un usuario puede tener varios roles.
+CREATE TABLE usuario_rol (
+    id_usuario       INT UNSIGNED NOT NULL,
+    id_rol           INT UNSIGNED NOT NULL,
+    fecha_asignacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_usuario, id_rol),
+    KEY fk_usuario_rol_rol (id_rol),
+    CONSTRAINT fk_usuario_rol_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE,
+    CONSTRAINT fk_usuario_rol_rol FOREIGN KEY (id_rol) REFERENCES rol (id_rol)
 ) ENGINE=InnoDB;
 
 CREATE TABLE direccion (

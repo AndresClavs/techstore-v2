@@ -11,6 +11,8 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
   }
+  const { runMigrations } = await import("./models/migrations.js");
+  await runMigrations();
   if (process.env.AUTO_SEED === "true") {
     const { runSeed } = await import("../prisma/seed.js");
     await runSeed();
@@ -25,9 +27,10 @@ try {
     });
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
-} catch {
+} catch (error) {
   console.error(
     "No se pudo iniciar la API. Revisa la conexión configurada en DATABASE_URL.",
+    error.message,
   );
   await prisma.$disconnect();
   process.exitCode = 1;

@@ -102,14 +102,17 @@ export async function runSeed() {
         "usuario",
         { email },
         {
-          id_rol: rol.id_rol,
           identificacion: "TS-DEMO-" + i,
           nombres: role,
           apellidos: "TechStore",
           contrasena_hash: await bcrypt.hash(password, 10),
         },
       );
-      if (!i && user.id_rol === rol.id_rol) admin = user;
+      // Rol asignado mediante la tabla puente usuario_rol (relación N:M).
+      const link = { id_usuario: user.id_usuario, id_rol: rol.id_rol };
+      if (!(await repos.usuario_rol(tx).findUnique({ where: { id_usuario_id_rol: link } })))
+        await repos.usuario_rol(tx).create({ data: link });
+      if (!i) admin = user;
       if (i === 3)
         await ensure(
           "direccion",
